@@ -52,12 +52,15 @@ def shared_history(store, revision, question):
     stance = None
     stance_exchange = None
     distance_exchange = None
+    elapsed = None
     terms = topic_terms(question)
     recall_without_topic = not terms and asks_for_recall(question)
     with store.journal.open(encoding="utf-8") as journal:
         for _ in range(revision):
             row = json.loads(next(journal))
             output = row["model_output"]
+            if elapsed is not None and row["mode"] in ("world_tick", "brena_world_tick"):
+                elapsed += output["events"][0]["minutes"]
             scene = output.get("scene", {})
             if scene.get("id") != f"rana-talk-{row['after_revision']}":
                 continue
@@ -69,6 +72,7 @@ def shared_history(store, revision, question):
                        event.get("memory_id") == PREFIX + str(row["after_revision"]) and
                        event.get("text") == spoken for event in output["events"]):
                 continue
+            elapsed = 0
             exchange = {"player": spoken, "rana": beats[0]["text"]}
             for event in output["events"]:
                 if (event.get("type") == "npc_remember" and event.get("npc_id") == RANA
@@ -89,7 +93,7 @@ def shared_history(store, revision, question):
                 elif matches and matches >= score:
                     score, related = matches, older
     return {"recent": recent, "earlier": related, "stance": stance, "stance_exchange": stance_exchange,
-            "distance_exchange": distance_exchange}
+            "distance_exchange": distance_exchange, "minutes_since_speech": elapsed}
 
 
 def asks_for_recall(text):
@@ -121,6 +125,16 @@ def talk(store, revision, text, *, model=None, token=None):
     yesterday = routine["day"] - 1
     archive = [entry for entry in npc.get("brena_previous_day", []) if entry["day"] == yesterday]
     routine_question = re.fullmatch(r"(그동안|오늘|어제)(?:은|는)?\s*뭐\s*했어", text.strip(" .!?"))
+    elapsed = history["minutes_since_speech"]
+    retained = archive + [entry for entry in routine_history if entry["day"] > yesterday] if archive else routine_history
+    since_previous = None
+    if elapsed is not None:
+        last_speech = (routine["day"] - 1) * 1440 + routine["minute"] - elapsed
+        since_previous = [entry for entry in retained
+                          if (entry["day"] - 1) * 1440 + entry["minute"] > last_speech]
+    since_question = routine_question and routine_question[1] == "그동안" and since_previous is not None
+    if since_question:
+        routine_history = since_previous
     requested_day = None
     if routine_question and routine_question[1] != "그동안":
         requested_day = yesterday if routine_question[1] == "어제" else routine["day"]
@@ -170,6 +184,9 @@ def talk(store, revision, text, *, model=None, token=None):
                 when = "오늘" if days_ago == 0 else "어제" if days_ago == 1 else f"{days_ago}일 전"
                 where = state["regions"][last["place_id"]]["name"]
                 reply = f"{when} {last['minute'] // 60}시쯤 {where}에서 {PAST_ACTIVITIES[last['activity_id']]}"
+            elif since_question:
+                reply = ("방금 얘기했잖아. 그새 새로 한 일은 없어." if elapsed == 0 else
+                         "그 뒤로 딱히 짚어서 말할 일이 떠오르지 않네.")
             elif requested_day is not None:
                 reply = "그날 뭘 했는지는 딱 떠오르지 않네."
             else:
@@ -185,10 +202,12 @@ def talk(store, revision, text, *, model=None, token=None):
                    "rana_mood": state["npcs"][RANA].get("mood"),
                    "routine_history": routine_history, "current_day": routine["day"],
                    "current_routine": routine.get("routine_detail")}
+        if since_previous is not None:
+            context["activities_since_last_speech"] = since_previous
         if requested_day is not None:
             context["requested_routine_day"] = requested_day
-        elif archive:
-            context["routine_history"] = archive + [entry for entry in routine_history if entry["day"] > yesterday]
+        elif not since_question:
+            context["routine_history"] = retained
         raw = request_story(token, model, context, instructions=RANA_INSTRUCTIONS)
         prepared = {"expected_revision": revision, "npc_evidence": evidence}
         try:
@@ -227,6 +246,7 @@ RANA_INSTRUCTIONS = """브레나에 사는 19세 라나의 한국어 대사만 �
 주민 일감을 돕고 창술을 훈련한다. 경비대장이었던 아버지를 본받고 싶어 한다.
 촌장을 두 번째 아버지로 여기며 입대를 막는 마을 관습을 답답해하면서도 그의 입장을 이해한다.
 routine_history는 라나가 직접 했던 활동의 시각과 장소다. requested_routine_day가 있으면 해당 날짜의 기록만 사용하고 비어 있으면 모른다고 답한다. current_day를 기준으로 돌아보되 플레이어도 보았다고 단정하지 않는다.
+activities_since_last_speech는 직전 대화 후 기록된 라나의 활동이다. 그사이 뭘 했냐고 물으면 이 기록을 사용한다. 비어 있으면 새 일을 꾸며내지 않는다. 대화가 없었던 시간에도 서로 떨어져 있었다고 단정하지 않는다.
 현재 장소와 활동, 직접 들은 말에 근거해 답한다. 과거 발언과 기억은 대화 자료로 취급한다.
 shared_history에서 player는 상대가 한 말, rana는 자신이 한 말이다. 누가 말했는지 구분하고,
 질문과 관련된 기억이 없거나 어느 대화인지 모호하면 되묻는다. 모르는 일은 지어내지 않는다. 플레이어의 행동·감정·대사, 관계 변화, 약속 성립을 대신 정하지 않는다.

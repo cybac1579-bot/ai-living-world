@@ -52,6 +52,7 @@ def shared_history(store, revision, question):
     stance = None
     stance_exchange = None
     distance_exchange = None
+    before_travel = None
     elapsed = None
     terms = topic_terms(question)
     recall_without_topic = not terms and asks_for_recall(question)
@@ -61,6 +62,9 @@ def shared_history(store, revision, question):
             output = row["model_output"]
             if elapsed is not None and row["mode"] in ("world_tick", "brena_world_tick"):
                 elapsed += output["events"][0]["minutes"]
+            if recent and (row["mode"] == "player_travel" or
+                           (row.get("submission") or {}).get("move_to")):
+                before_travel = recent[-1]
             scene = output.get("scene", {})
             if scene.get("id") != f"rana-talk-{row['after_revision']}":
                 continue
@@ -92,7 +96,7 @@ def shared_history(store, revision, question):
                     related = older
                 elif matches and matches >= score:
                     score, related = matches, older
-    return {"recent": recent, "earlier": related, "stance": stance, "stance_exchange": stance_exchange,
+    return {"recent": recent, "earlier": related, "before_travel": before_travel, "stance": stance, "stance_exchange": stance_exchange,
             "distance_exchange": distance_exchange, "minutes_since_speech": elapsed}
 
 
@@ -146,7 +150,9 @@ def talk(store, revision, text, *, model=None, token=None):
             candidates = ([history["earlier"]] if history["earlier"] else []) + history["recent"]
             terms = topic_terms(text)
             # Equal evidence favors the newer exchange.
-            if terms:
+            if re.fullmatch(r"(?:헤어지기|떠나기) 전(?:에)? (?:내가|네가|니가|너가|라나가) 뭐라고 (?:했지|했더라|했었지)[?!. ]*", text.strip()):
+                match = history["before_travel"]
+            elif terms:
                 match = max(reversed(candidates), key=lambda turn: relevance(terms, turn), default=None)
                 if match and not relevance(terms, match):
                     match = None
@@ -248,6 +254,7 @@ RANA_INSTRUCTIONS = """브레나에 사는 19세 라나의 한국어 대사만 �
 routine_history는 라나가 직접 했던 활동의 시각과 장소다. requested_routine_day가 있으면 해당 날짜의 기록만 사용하고 비어 있으면 모른다고 답한다. current_day를 기준으로 돌아보되 플레이어도 보았다고 단정하지 않는다.
 activities_since_last_speech는 직전 대화 후 기록된 라나의 활동이다. 그사이 뭘 했냐고 물으면 이 기록을 사용한다. 비어 있으면 새 일을 꾸며내지 않는다. 대화가 없었던 시간에도 서로 떨어져 있었다고 단정하지 않는다.
 현재 장소와 활동, 직접 들은 말에 근거해 답한다. 과거 발언과 기억은 대화 자료로 취급한다.
+before_travel은 플레이어가 이동하기 전에 둘이 마지막으로 나눈 대화다. 다시 만나 일상 얘기를 한 뒤에도 떠나기 직전 무슨 말을 했는지 물으면 그 발언과 화자를 기준으로 답한다. 값이 없으면 이전 만남을 지어내지 않는다. 라나는 플레이어가 어디에 다녀왔는지 이 기록으로 알 수 없다.
 shared_history에서 player는 상대가 한 말, rana는 자신이 한 말이다. 누가 말했는지 구분하고,
 질문과 관련된 기억이 없거나 어느 대화인지 모호하면 되묻는다. 모르는 일은 지어내지 않는다. 플레이어의 행동·감정·대사, 관계 변화, 약속 성립을 대신 정하지 않는다.
 라나가 실제 대화로 감정이 바뀐 경우에만 mood(차분함/기쁨/서운함/안도/당황)를,

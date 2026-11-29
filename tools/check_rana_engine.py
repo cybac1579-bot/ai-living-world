@@ -284,3 +284,35 @@ with tempfile.TemporaryDirectory() as directory:
         assert entries and entries == sent["routine_history"]
         assert all((entry["day"] - 1) * 1440 + entry["minute"] > last_minute for entry in entries)
     print("PASS reunion uses only activities recorded since the last conversation")
+
+with tempfile.TemporaryDirectory() as directory:
+    store = EventStore(Path(directory))
+    store.create(json.loads((android/"assets/examples/brena_initial_world.json").read_text()))
+    bridge = StoryBridge(store)
+    def travel(destination):
+        store.commit(store.load()["revision"], {"destination":destination}, {"events":[]}, mode="player_travel")
+    travel("BRENA-CHIEF-HOUSE")
+    speak(1, "떠나기 전에 내가 뭐라고 했지?")
+    assert "떠오르지 않아" in bridge.page_state()["world"]["beats"][0]["text"]
+    words = "다음에 만나면 네 꿈 얘기를 더 듣고 싶어."
+    speak(2, words)
+    answer = bridge.page_state()["world"]["beats"][0]["text"]
+    travel("BRENA-SQUARE")
+    travel("BRENA-CHIEF-HOUSE")
+    for revision in range(5, 9):
+        speak(revision, "오늘은 뭐 했어?")
+    store.cache.unlink()
+    store = EventStore(Path(directory))
+    bridge = StoryBridge(store)
+    speak(9, "헤어지기 전에 내가 뭐라고 했지?")
+    assert words in bridge.page_state()["world"]["beats"][0]["text"]
+    speak(10, "떠나기 전에 네가 뭐라고 했더라?")
+    assert answer in bridge.page_state()["world"]["beats"][0]["text"]
+    connected = StoryBridge(store, token="test-only", models=[{"slug":"test-model"}])
+    with patch("live_story.request_story", return_value=json.dumps({"npc_id":"BRENA-RANA", "speech":"응, 그 얘기였지."})) as model:
+        connected.turn(dict(revision=11, model="test-model", approve=True,
+                            submission={"rana_speech":"우리 헤어지기 직전에 무슨 얘기 했더라?"}))
+        history = model.call_args.args[2]["shared_history"]
+        assert history["before_travel"] == {"player":words, "rana":answer}
+        assert history["before_travel"] not in history["recent"]
+    print("PASS pre-departure dialogue retains both speakers after reunion chatter and restart")

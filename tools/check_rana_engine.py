@@ -229,6 +229,7 @@ with tempfile.TemporaryDirectory() as directory:
         connected.turn(dict(revision=20, model="test-model", approve=True,
                             submission={"rana_speech":"그 일은 어디서 했어?"}))
         assert model.call_args.args[2]["routine_history"] == log
+        assert model.call_args.args[2]["activities_since_last_speech"] == []
     print("PASS Rana recalls independent activity at the store after separation and restart")
 
     speak(21, "어제는 뭐 했어?")
@@ -259,3 +260,27 @@ with tempfile.TemporaryDirectory() as directory:
         context = model.call_args.args[2]
         assert context["routine_history"] == archived and context["requested_routine_day"] == 1
     print("PASS previous-day recall after eviction and restart, no invented day-one backstory")
+
+    bridge = StoryBridge(EventStore(Path(directory)))
+    speak(store.load()["revision"], "그동안 뭐 했어?")
+    assert "새로 한 일은 없어" in bridge.page_state()["world"]["beats"][0]["text"]
+    state = store.load()
+    last_minute = state["world_minutes"] + 8 * 60
+    for _ in range(24):
+        state = store.commit(state["revision"], None, {"events":[{"type":"world_advance","minutes":60}]},
+                             mode="brena_world_tick")
+    destination = state["npcs"]["BRENA-RANA"]["location"]
+    if state["player"]["location"] != destination:
+        if state["player"]["location"] != "BRENA-SQUARE":
+            state = store.commit(state["revision"], {"destination":"BRENA-SQUARE"}, {"events":[]}, mode="player_travel")
+        if destination != "BRENA-SQUARE":
+            state = store.commit(state["revision"], {"destination":destination}, {"events":[]}, mode="player_travel")
+    with patch("live_story.request_story", return_value=json.dumps({"npc_id":"BRENA-RANA", "speech":"잠깐 쉬었어."})) as model:
+        connected.turn(dict(revision=state["revision"], model="test-model", approve=True,
+                            submission={"rana_speech":"그동안 뭐 했어?"}))
+        sent = model.call_args.args[2]
+        assert sent["shared_history"]["minutes_since_speech"] == 1440
+        entries = sent["activities_since_last_speech"]
+        assert entries and entries == sent["routine_history"]
+        assert all((entry["day"] - 1) * 1440 + entry["minute"] > last_minute for entry in entries)
+    print("PASS reunion uses only activities recorded since the last conversation")

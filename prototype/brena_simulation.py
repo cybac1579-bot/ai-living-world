@@ -56,7 +56,7 @@ class BrenaWorld:
     def new(cls, seed: int = 1) -> "BrenaWorld":
         world = cls(seed=seed)
         world.residents = {
-            "rana": Resident("rana", "major", "chief_house"),
+            "rana": Resident("rana", "major", "chief_house", activity="chief_house_life"),
             "chief": Resident("chief", "major", "chief_house"),
             "smith": Resident("smith", "facility", "smithy"),
             "shopkeeper": Resident("shopkeeper", "facility", "general_store"),

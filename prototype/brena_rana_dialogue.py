@@ -120,10 +120,11 @@ def talk(store, revision, text, *, model=None, token=None):
     except PermissionError as exc:
         raise WorldError("라나와 같은 장소에서 말을 걸어줘.") from exc
     place = state["regions"][evidence["place_id"]]["name"]
-    activity = evidence["activity_id"]
     evidence["npc_name"] = "라나"  # Older saves inherited the demo guide name.
     history = shared_history(store, revision, text)
     routine = rana_status_payload(state)
+    activity = routine["activity_id"]
+    evidence["activity_id"] = activity
     npc = state["npcs"][RANA]
     routine_history = npc.get("brena_routine_history", [])
     yesterday = routine["day"] - 1
@@ -197,7 +198,8 @@ def talk(store, revision, text, *, model=None, token=None):
                 reply = "그날 뭘 했는지는 딱 떠오르지 않네."
             else:
                 reply = "음, 어떤 때 얘기야? 조금 더 짚어 줄래?"
-        elif text.strip(" .!?") == "오늘은 무슨 일을 해" and routine.get("routine_detail"):
+        elif routine.get("routine_detail") and text.strip(" .!?") in (
+                "오늘은 무슨 일을 해", "뭐 해", "뭐해", "지금 뭐 해", "지금 뭐해"):
             reply = routine["routine_detail"]
         else:
             reply = preview_reply(text, place, activity)

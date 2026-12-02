@@ -316,3 +316,23 @@ with tempfile.TemporaryDirectory() as directory:
         assert history["before_travel"] == {"player":words, "rana":answer}
         assert history["before_travel"] not in history["recent"]
     print("PASS pre-departure dialogue retains both speakers after reunion chatter and restart")
+
+with tempfile.TemporaryDirectory() as directory:
+    store = EventStore(Path(directory))
+    store.create(json.loads((android/"assets/examples/brena_initial_world.json").read_text()))
+    bridge = StoryBridge(store)
+    absent = bridge.page_state()["brena"]["rana"]
+    assert not absent["player_present"] and absent["observation"] is None
+    store.commit(0, {"destination":"BRENA-CHIEF-HOUSE"}, {"events":[]}, mode="player_travel")
+    observed = bridge.page_state()["brena"]["rana"]
+    assert observed["activity_id"] == "chief_house_life" and "물동이" in observed["observation"]
+    speak(1, "지금 뭐 해?")
+    assert bridge.page_state()["world"]["beats"][0]["text"] == observed["routine_detail"]
+    connected = StoryBridge(EventStore(Path(directory)), token="test-only", models=[{"slug":"test-model"}])
+    with patch("live_story.request_story", return_value=json.dumps({"npc_id":"BRENA-RANA", "speech":"물을 채우고 있어."})) as model:
+        connected.turn(dict(revision=2, model="test-model", approve=True,
+                            submission={"rana_speech":"그 물은 어디에 써?"}))
+        context = model.call_args.args[2]
+        assert context["npc"]["activity_id"] == observed["activity_id"]
+        assert context["current_routine"] == observed["routine_detail"]
+    print("PASS optional first encounter shows the same morning chore in observation and dialogue")

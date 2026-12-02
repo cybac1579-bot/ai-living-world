@@ -10,12 +10,12 @@ def patch(path: Path) -> None:
         raise AssertionError("Unexpected original VN import")
     source=source.replace(old,new,1)
     old='        rendered = render_contract(self.store.load())'
-    new='        engine_state = self.store.load()\n        rendered = render_contract(engine_state)'
+    new='        engine_state = self.store.load()\n        rendered = render_contract(engine_state)\n        rana = rana_status_payload(engine_state)'
     if source.count(old)!=1:
         raise AssertionError("Unexpected original VN state access")
     source=source.replace(old,new,1)
     old='            "world": rendered,'
-    new='            "world": rendered,\n            "brena": {"rana": rana_status_payload(engine_state),\n                      "destinations": available_destinations(engine_state)},'
+    new='            "world": rendered,\n            "brena": {"rana": rana,\n                      "destinations": available_destinations(engine_state)},'
     if source.count(old)!=1:
         raise AssertionError("Unexpected original VN response shape")
     source=source.replace(old,new,1)

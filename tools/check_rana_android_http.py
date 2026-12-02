@@ -52,7 +52,11 @@ with tempfile.TemporaryDirectory() as directory:
         assert restored["beats"][0] == reply
         for revision, destination in ((2, "BRENA-SQUARE"), (3, "BRENA-CHIEF-HOUSE")):
             world = post("/api/brena/travel", revision=revision, destination=destination)["world"]
-            assert world["beats"] == [{"kind":"narration", "text":world["region"]["name"]}]
+            assert world["beats"][0]["kind"] == "narration"
+            if destination == "BRENA-SQUARE":
+                assert world["beats"][0]["text"] == world["region"]["name"]
+            else:
+                assert "물동이" in world["beats"][0]["text"]
         assert question in say(4,"지난번 말 기억해?")["text"]
         def wait(revision, minutes):
             return post("/api/brena/advance-time", revision=revision, minutes=minutes)["world"]

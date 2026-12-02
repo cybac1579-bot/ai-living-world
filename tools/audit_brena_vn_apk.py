@@ -38,7 +38,8 @@ assert "/api/brena/travel" in js, "Travel button must call offline endpoint"
 assert 'mode="brena_world_tick"' in server and '"/api/brena/advance-time"' in server, "Missing original EventStore time endpoint"
 assert 'mode="player_travel"' in server, "Offline travel must use original EventStore"
 assert 'if urlsplit(self.path).path == "/api/brena/travel":' in server, "Missing protected offline route"
-assert '"brena": {"rana": rana_status_payload(engine_state),' in server
+assert "rana = rana_status_payload(engine_state)" in server
+assert '"brena": {"rana": rana,' in server
 assert '"destinations": available_destinations(engine_state)' in server
 assert "from brena_player_navigation import available_destinations" in server
 with ZipFile(apk) as z:

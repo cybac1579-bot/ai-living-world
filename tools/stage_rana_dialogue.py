@@ -63,9 +63,12 @@ def stage(root):
             if beat.get("speaker", {}).get("id") == "BRENA-RANA":
                 beat["speaker"]["name"] = "라나"
         scene_id = rendered["scene_id"]
-        if scene_id.startswith("rana-talk-") and (
+        past_speech = scene_id.startswith("rana-talk-") and (
                 scene_id != f"rana-talk-{rendered['revision']}" or
-                engine_state["npcs"]["BRENA-RANA"]["location"] != engine_state["player"]["location"]):
+                engine_state["npcs"]["BRENA-RANA"]["location"] != engine_state["player"]["location"])
+        if (past_speech or scene_id == "DEMO-SCENE-START") and rana["player_present"] and rana["observation"]:
+            rendered["beats"] = [{"kind":"narration", "text":"라나가 " + rana["observation"]}]
+        elif past_speech:
             rendered["beats"] = [{"kind":"narration", "text":rendered["region"]["name"]}]
         asset = rendered.get("image") or {}''')
     replace(server, '    "/app.js":', '    "/assets/characters/rana/neutral.webp": ("assets/characters/rana/neutral.webp", "image/webp"),\n    "/app.js":')

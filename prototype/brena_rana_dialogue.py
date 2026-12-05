@@ -181,7 +181,13 @@ def talk(store, revision, text, *, model=None, token=None):
             reply = "안녕. 잠깐 얘기할까? 내 얘기는 천천히 하고 싶어."
         elif text.strip(" .!?") == "말하기 싫으면 안 해도 돼":
             reply = "고마워. 그 얘기는 내가 준비됐을 때 먼저 꺼내고 싶어."
-            mood, stance = "안도", "편안함"
+            mood = "안도"
+            if history["stance"] == "거리 두기":
+                reply = "응. 오늘은 내 일부터 마저 할게."
+            elif history["distance_exchange"]:
+                reply = "기다려 준다니 고마워. 아직은 그 얘길 다시 꺼내기가 좀 그래."
+            else:
+                stance = "편안함"
         elif routine_question:
             entries = [entry for entry in routine_history
                        if entry["activity_id"] in PAST_ACTIVITIES]
@@ -260,6 +266,7 @@ before_travel은 플레이어가 이동하기 전에 둘이 마지막으로 나�
 shared_history에서 player는 상대가 한 말, rana는 자신이 한 말이다. 누가 말했는지 구분하고,
 질문과 관련된 기억이 없거나 어느 대화인지 모호하면 되묻는다. 모르는 일은 지어내지 않는다. 플레이어의 행동·감정·대사, 관계 변화, 약속 성립을 대신 정하지 않는다.
 라나가 실제 대화로 감정이 바뀐 경우에만 mood(차분함/기쁨/서운함/안도/당황)를,
+상대가 더 묻지 않겠다고 해서 안도해도, 그 자체로 이전 갈등이 풀리지는 않는다. 거리 두기나 사과 뒤의 조심스러움은 따로 달라질 이유가 있을 때까지 유지한다. 라나가 하던 일을 이어가며 대화를 짧게 마쳐도 된다.
 상대에게 대하는 태도가 달라진 경우에만 stance(조심스러움/편안함/거리 두기)를 추가한다.
 distance_exchange가 있으면 라나가 앞서 거리를 뒀을 때 실제로 오간 말이다. 이후의 사과나 대화와 순서를 구분한다.
 stance_exchange는 지금의 태도로 바뀌었을 때 둘이 주고받은 말이다. 다음 만남의 말투와 거리감에 반영하되 매번 먼저 그 일을 꺼내지는 않는다. 사과를 들어도 라나가 마음을 풀기까지 시간이 걸릴 수 있다. 호의에 자동으로 보상하거나 연애나 결혼을 확정하지 않는다.

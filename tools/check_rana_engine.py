@@ -165,11 +165,24 @@ with tempfile.TemporaryDirectory() as directory:
     assert history["stance_exchange"]["player"] == insult
     assert history["stance_exchange"] not in history["recent"]
     assert "진지해" in history["stance_exchange"]["rana"]
+    give_space = "말하기 싫으면 안 해도 돼"
+    speak(store.load()["revision"], give_space)
+    assert store.load()["npcs"]["BRENA-RANA"]["mood"] == "안도"
+    history = shared_history(store, store.load()["revision"], "")
+    assert history["stance"] == "거리 두기" and history["stance_exchange"]["player"] == insult
     speak(store.load()["revision"], "미안해")
     history = shared_history(store, store.load()["revision"], "")
     assert history["stance"] == "조심스러움"
     assert history["stance_exchange"] == history["recent"][-1]
     assert history["stance_exchange"]["player"] == "미안해"
+    speak(store.load()["revision"], give_space)
+    store.cache.unlink()
+    store = EventStore(Path(directory))
+    bridge = StoryBridge(store)
+    history = shared_history(store, store.load()["revision"], "")
+    assert history["stance"] == "조심스러움" and history["distance_exchange"]["player"] == insult
+    assert history["stance_exchange"]["player"] == "미안해"
+    print("PASS giving space preserves relationship distance while allowing emotional relief")
     print("PASS Rana remembers the cause of distance across restart and accepts an apology cautiously")
 
     for _ in range(4):
